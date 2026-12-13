@@ -1,10 +1,15 @@
 # keyring-scan
 
+[![ci](https://github.com/hashwright/keyring/actions/workflows/ci.yml/badge.svg)](https://github.com/hashwright/keyring/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/keyring-scan)](https://pypi.org/p/keyring-scan)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hashwright/keyring/badge)](https://scorecard.dev/viewer/?uri=github.com/hashwright/keyring)
+![zero dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
+
 **Find the keys, tokens, bots and app access that are still live after someone leaves your team, and what they're costing you.**
 
 When a person leaves, their laptop gets wiped and their account gets disabled. But the deploy keys they added, the GitHub Apps they installed and the AI API keys they created keep working, and keep billing. `keyring-scan` lists that leftover access so a small team can clean it up.
 
-> Status: early (v0.3). GitHub, OpenAI and Anthropic, plus a leaver report and reversible disable.
+> Status: early (v0.4). GitHub, OpenAI and Anthropic, a leaver report with reversible disable, and a scan for keys left in AI agent configs.
 
 ![keyring-scan demo: what removing Alex breaks, and what survives him](https://raw.githubusercontent.com/hashwright/keyring/main/docs/demo.svg)
 
@@ -30,7 +35,7 @@ alex@acme.example (alexdev): 5 findings.
 - **Read-only by default.** The only write is `disable`/`enable`, which you run yourself, which is reversible, and which supports `--dry-run`. It never deletes or rotates.
 - **[ACCESS.md](ACCESS.md) lists every API call** it makes, with the permission each needs. A test fails the build if the code calls anything not listed.
 - **No server, no telemetry.** Credentials stay in memory and in headers; key-shaped text is scrubbed from error messages.
-- Releases are built by GitHub Actions and published with PyPI trusted publishing (signed attestations) and a CycloneDX SBOM. Report issues privately: [SECURITY.md](SECURITY.md).
+- Releases are built by GitHub Actions from this repo and published with PyPI trusted publishing: each file has a signed provenance attestation (shown as "Verified" on PyPI), and each GitHub Release ships a CycloneDX SBOM. Report issues privately: [SECURITY.md](SECURITY.md).
 
 ### Who this is NOT for
 Teams where every human and machine uses SSO and short-lived credentials, with no long-lived API keys or tokens. You don't have this problem (nice).
