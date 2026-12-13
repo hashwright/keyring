@@ -12,6 +12,24 @@ license = "MIT"
 # No runtime dependencies on purpose: a security tool should have a tiny supply chain.
 dependencies = []
 
+keywords = ["security", "offboarding", "api-keys", "github", "openai", "anthropic", "soc2", "non-human-identity"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security",
+]
+
+[project.urls]
+Homepage = "https://github.com/hashwright/keyring"
+Source = "https://github.com/hashwright/keyring"
+Issues = "https://github.com/hashwright/keyring/issues"
+Security = "https://github.com/hashwright/keyring/blob/main/SECURITY.md"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
