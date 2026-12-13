@@ -155,11 +155,28 @@ def _headers(bearer: str | None) -> dict:
     return headers
 
 
+def _server_time(headers: dict) -> float | None:
+    """GitHub's clock, from the HTTP Date header of its reply (None if missing or unreadable)."""
+    from email.utils import parsedate_to_datetime
+
+    value = next((v for k, v in (headers or {}).items() if k.lower() == "date"), None)
+    try:
+        return parsedate_to_datetime(value).timestamp() if value else None
+    except (TypeError, ValueError):
+        return None
+
+
 def installation_token(org: str, creds: dict, request: Request = urllib_request, now: float | None = None) -> str:
-    jwt = make_jwt(creds["client_id"], creds["pem"], time.time() if now is None else now)
+    now = time.time() if now is None else now
+    jwt = make_jwt(creds["client_id"], creds["pem"], now)
     install_url = f"https://github.com/apps/{creds['slug']}/installations/new" if creds.get("slug") else "the app's page on GitHub"
     try:
-        status, _h, body = request("GET", API_ROOT + f"/orgs/{org}/installation", _headers(jwt), None)
+        status, headers, body = request("GET", API_ROOT + f"/orgs/{org}/installation", _headers(jwt), None)
+        server_now = _server_time(headers)
+        if status == 401 and server_now is not None and abs(server_now - now) > 30:
+            # This computer's clock is off; GitHub judges the JWT by its own clock, so sign with that.
+            jwt = make_jwt(creds["client_id"], creds["pem"], server_now)
+            status, headers, body = request("GET", API_ROOT + f"/orgs/{org}/installation", _headers(jwt), None)
         if status == 404:
             raise AppError(f"The keyring-scan GitHub App is not installed on {org}. Install it from {install_url}.")
         if status in (401, 403):

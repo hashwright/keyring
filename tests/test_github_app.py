@@ -138,6 +138,35 @@ def test_installation_token_flow():
     assert all(h["Authorization"].startswith("Bearer ey") for _, _, h in req.calls)  # JWT, not a user token
 
 
+def test_fast_laptop_clock_is_corrected_from_githubs_date_header():
+    # Seen live: the laptop ran ~2 min ahead, so GitHub judged exp > 10 min away and answered 401.
+    from email.utils import formatdate
+
+    github_now = 1_800_000_000
+    seen = []
+
+    def request(method, url, headers, body):
+        claims = json.loads(base64.urlsafe_b64decode(headers["Authorization"].split(".")[1] + "=="))
+        seen.append(claims)
+        date = {"Date": formatdate(github_now, usegmt=True)}
+        if claims["exp"] - github_now > 600:
+            return 401, date, b'{"message": "\'Expiration time\' claim (\'exp\') is too far in the future"}'
+        if method == "GET":
+            return 200, date, b'{"id": 77}'
+        return 201, date, b'{"token": "ghs_77_abc"}'
+
+    token = github_app.installation_token("acme", CREDS, request=request, now=github_now + 121)
+    assert token == "ghs_77_abc"
+    assert seen[0]["exp"] == github_now + 121 + 540  # first try used the laptop clock
+    assert all(c["exp"] == github_now + 540 for c in seen[1:])  # then GitHub's clock
+
+
+def test_wrong_key_still_fails_clearly_when_clocks_agree():
+    req = fake_request({("GET", "https://api.github.com/orgs/acme/installation"): (401, {"message": "A JSON web token could not be decoded"})})
+    with pytest.raises(github_app.AppError, match="rejected the App's credentials"):
+        github_app.installation_token("acme", CREDS, request=req, now=1_800_000_000)
+
+
 def test_app_not_installed_says_where_to_install():
     req = fake_request({})
     with pytest.raises(github_app.AppError, match="apps/keyring-scan-acme/installations/new"):
