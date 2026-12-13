@@ -8,15 +8,16 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 
-from . import __version__, anthropic_keys, openai_keys
+from . import __version__, anthropic_keys, leavers, openai_keys
 from .auth import TokenError, get_github_token
 from .client import GitHubClient
-from .env import KeyMissing, get_admin_key
+from .env import KeyMissing, get_admin_key, load_dotenv
 from .github import scan_org
-from .output import SECTIONS, ai_to_text, to_json, to_text
+from .output import FOOTER, SECTIONS, ai_to_text, to_json, to_text
 
 PROVIDERS = {
     "openai": (openai_keys, "OpenAIClient", "List OpenAI API keys with owner, last use and spend per key."),
@@ -39,7 +40,45 @@ def build_parser() -> argparse.ArgumentParser:
     for name, (module, _cls, help_text) in PROVIDERS.items():
         p = sub.add_parser(name, help=help_text, description=f"{help_text} Reads {module.ENV_VAR} from the environment or .env.")
         p.add_argument("--json", action="store_true", help="Print JSON instead of a table.")
+
+    lv = sub.add_parser(
+        "leavers",
+        help="Show everything a person still has live across GitHub, OpenAI and Anthropic.",
+        description=(
+            "Show everything a person still has live. Give each person's aliases separated by commas, "
+            "e.g. --person alex@example.com,alexgh (email for OpenAI/Anthropic, login for GitHub). "
+            "Matching is exact, never partial. OpenAI and Anthropic are checked when their admin key is set."
+        ),
+    )
+    lv.add_argument("--person", action="append", help="Aliases for one person, comma separated. Repeatable.")
+    lv.add_argument("--file", help="A file with one person per line (aliases comma separated, # for comments).")
+    lv.add_argument("--org", help="GitHub organization to check. Without it GitHub is skipped.")
+    lv.add_argument("--json", action="store_true", help="Print JSON instead of text.")
     return parser
+
+
+def _leaver_sources(org: str | None) -> dict[str, dict]:
+    now = time.time()
+    sources: dict[str, dict] = {}
+    if org:
+        try:
+            gh = scan_org(GitHubClient(get_github_token()), org)
+            errors = [gh[k]["error"] for k, _ in SECTIONS if k != "org_settings" and gh[k]["error"]]
+            sources["github"] = {"scan": gh, "error": "; ".join(errors) or None}
+        except TokenError as err:
+            sources["github"] = {"error": str(err)}
+    else:
+        sources["github"] = {"skipped": "add --org YOUR_ORG to include it"}
+    load_dotenv()
+    for name, (module, client_class, _help) in PROVIDERS.items():
+        key = os.environ.get(module.ENV_VAR, "").strip()
+        if not key:
+            sources[name] = {"skipped": f"no {module.ENV_VAR} in the environment or .env"}
+            continue
+        result = module.scan(getattr(module, client_class)(key), now)
+        sources[name] = {"scan": result if not result["keys"]["error"] else None,
+                         "error": result["keys"]["error"] or result["spend"]["error"]}
+    return sources
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"keyring-scan: {err}", file=sys.stderr)
             return 2
         result = scan_org(GitHubClient(token), args.org)
-        print(to_json(result) if args.json else to_text(result), end="" if not args.json else "\n")
+        print(to_json(result) if args.json else to_text(result) + FOOTER, end="" if not args.json else "\n")
         # Exit 1 if any section could not be read, so scripts can tell.
         return 1 if any(result[key]["error"] for key, _ in SECTIONS) else 0
 
@@ -64,8 +103,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"keyring-scan: {err}", file=sys.stderr)
             return 2
         result = module.scan(getattr(module, client_class)(key), time.time())
-        print(to_json(result) if args.json else ai_to_text(result), end="" if not args.json else "\n")
+        print(to_json(result) if args.json else ai_to_text(result) + FOOTER, end="" if not args.json else "\n")
         return 1 if result["keys"]["error"] or result["spend"]["error"] else 0
+
+    if args.command == "leavers":
+        try:
+            people = leavers.parse_people(args.person, args.file)
+        except OSError as err:
+            print(f"keyring-scan: could not read --file: {err}", file=sys.stderr)
+            return 2
+        if not people:
+            print("keyring-scan: name at least one person, e.g. --person alex@example.com,alexgh", file=sys.stderr)
+            return 2
+        report = leavers.build_report(people, _leaver_sources(args.org))
+        print(to_json(report) if args.json else leavers.to_text(report) + FOOTER, end="" if not args.json else "\n")
+        return 1 if any(s["error"] for s in report["sources"].values()) else 0
 
     return 2
 

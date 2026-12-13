@@ -4,7 +4,7 @@
 
 When a person leaves, their laptop gets wiped and their account gets disabled. But the deploy keys they added, the GitHub Apps they installed and the AI API keys they created keep working, and keep billing. `keyring-scan` lists that leftover access so a small team can clean it up.
 
-> Status: early (v0.2). GitHub, OpenAI and Anthropic.
+> Status: early (v0.3 in progress). GitHub, OpenAI and Anthropic, plus a leaver report.
 
 ## What it checks
 **GitHub** (`keyring-scan github --org YOUR_ORG`)
@@ -20,6 +20,11 @@ When a person leaves, their laptop gets wiped and their account gets disabled. B
 **Anthropic** (`keyring-scan anthropic`)
 - Every API key: who created it, workspace, status
 - **Spend per key** over the last 7 and 30 days, from Anthropic's cost analytics API. Anthropic doesn't report a "last used" date, so the last day a key had spend stands in for it.
+
+**Leaver report** (`keyring-scan leavers --person alex@example.com,alexgh --org YOUR_ORG`)
+- Everything one person still has live across GitHub, OpenAI and Anthropic: org membership, deploy keys they added, and active AI keys they own (with spend)
+- Give each person's aliases separated by commas (email for OpenAI/Anthropic, login for GitHub), or a file of people with `--file`
+- Matching is exact (case-insensitive), never partial: `alex` never matches `alexandra`. Sources that can't be checked are named, not hidden.
 
 Each run starts with a one-line summary, e.g. *"OpenAI: 12 keys, 2 with no human owner, 3 unused for 30+ days, top spend $412.00/day on 'prod-backend' (last 7 days)."*
 
