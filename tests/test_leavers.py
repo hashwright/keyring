@@ -100,6 +100,7 @@ def test_text_report_reads_like_the_demo():
     assert "alex@acme.io (alexgh): 4 things still live." in text
     assert "$2,884.00 last 7 days" in text
     assert "Checked: GitHub, OpenAI, Anthropic." in text
+    assert "switch it off (reversible): keyring-scan disable anthropic:apikey_9" in text
 
 
 def test_skipped_and_failed_sources_are_stated_not_hidden():

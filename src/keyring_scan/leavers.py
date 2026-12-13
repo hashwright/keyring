@@ -104,6 +104,8 @@ def to_text(report: dict[str, Any]) -> str:
                    else f"{p['person']}{aka}: nothing still live in the sources checked.")
         for f in p["findings"]:
             out.append(f"  {LABELS[f['source']]:<10} {f['kind'].replace('_', ' '):<21} {f['name']:<20} {f['detail']}")
+            if f.get("id", "").startswith("anthropic:"):
+                out.append(f"  {'':<10} switch it off (reversible): keyring-scan disable {f['id']}")
         out.append("")
     for name, src in report["sources"].items():
         if src["error"]:

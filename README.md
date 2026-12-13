@@ -26,6 +26,10 @@ When a person leaves, their laptop gets wiped and their account gets disabled. B
 - Give each person's aliases separated by commas (email for OpenAI/Anthropic, login for GitHub), or a file of people with `--file`
 - Matching is exact (case-insensitive), never partial: `alex` never matches `alexandra`. Sources that can't be checked are named, not hidden.
 
+**Reversible disable** (`keyring-scan disable anthropic:<key-id> [--dry-run]`, undo with `keyring-scan enable ...`)
+- Switches a key off and prints the exact command to switch it back on. It never deletes and never rotates.
+- Anthropic only for now. OpenAI keys and GitHub deploy keys can only be *deleted* through their APIs, so keyring-scan refuses and tells you where to do it yourself.
+
 Each run starts with a one-line summary, e.g. *"OpenAI: 12 keys, 2 with no human owner, 3 unused for 30+ days, top spend $412.00/day on 'prod-backend' (last 7 days)."*
 
 It **runs on your machine, reads only, and never stores or prints a token, a key or any secret value.** It has zero runtime dependencies.

@@ -12,7 +12,7 @@ import os
 import sys
 import time
 
-from . import __version__, anthropic_keys, leavers, openai_keys
+from . import __version__, anthropic_keys, disable, leavers, openai_keys
 from .auth import TokenError, get_github_token
 from .client import GitHubClient
 from .env import KeyMissing, get_admin_key, load_dotenv
@@ -54,6 +54,12 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--file", help="A file with one person per line (aliases comma separated, # for comments).")
     lv.add_argument("--org", help="GitHub organization to check. Without it GitHub is skipped.")
     lv.add_argument("--json", action="store_true", help="Print JSON instead of text.")
+
+    for verb, text in (("disable", "Switch a key off, reversibly. Prints the undo command."),
+                       ("enable", "Switch a key back on (the undo for disable).")):
+        d = sub.add_parser(verb, help=text, description=text + " Never deletes. Supported: anthropic:<key-id>.")
+        d.add_argument("target", help="provider:key-id, e.g. anthropic:apikey_01AbC (ids are in --json output)")
+        d.add_argument("--dry-run", action="store_true", help="Show what would change, change nothing.")
     return parser
 
 
@@ -118,6 +124,18 @@ def main(argv: list[str] | None = None) -> int:
         report = leavers.build_report(people, _leaver_sources(args.org))
         print(to_json(report) if args.json else leavers.to_text(report) + FOOTER, end="" if not args.json else "\n")
         return 1 if any(s["error"] for s in report["sources"].values()) else 0
+
+    if args.command in ("disable", "enable"):
+        client = None
+        if disable.parse_target(args.target)[0] == "anthropic":
+            try:
+                client = anthropic_keys.AnthropicClient(get_admin_key(anthropic_keys.ENV_VAR, anthropic_keys.CREATE_URL))
+            except KeyMissing as err:
+                print(f"keyring-scan: {err}", file=sys.stderr)
+                return 2
+        code, message = disable.run(args.target, args.command == "enable", args.dry_run, client)
+        print(message, file=sys.stdout if code == 0 else sys.stderr)
+        return code
 
     return 2
 

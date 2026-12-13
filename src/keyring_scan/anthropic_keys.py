@@ -15,8 +15,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import json
+
 from .client import Transport, urllib_transport
-from .http import USER_AGENT, HttpError, build_url, get_json
+from .http import USER_AGENT, HttpError, build_url, error_message, get_json
 from .spend import DAY, SCHEMA_VERSION, date_of, iso, parse_iso, summary_line, windows
 
 API_ROOT = "https://api.anthropic.com/v1"
@@ -27,10 +29,33 @@ CREATE_URL = "https://console.anthropic.com/settings/admin-keys"
 MAX_PAGES = 1000
 
 
+def urllib_post(url: str, headers: dict, body: bytes) -> "tuple[int, dict, bytes]":
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, dict(response.headers), response.read()
+    except urllib.error.HTTPError as err:
+        return err.code, dict(err.headers or {}), err.read() or b""
+
+
 class AnthropicClient:
-    def __init__(self, key: str, transport: Transport | None = None):
+    def __init__(self, key: str, transport: Transport | None = None, poster=None):
         self._key = key
         self._transport = transport or urllib_transport
+        self._poster = poster or urllib_post
+
+    def post(self, path: str, payload: dict) -> Any:
+        headers = {**self._headers(), "Content-Type": "application/json"}
+        try:
+            status, _h, body = self._poster(build_url(API_ROOT, path), headers, json.dumps(payload).encode())
+        except OSError as err:
+            raise HttpError(0, f"network error: {getattr(err, 'reason', err)}") from None
+        if status >= 400:
+            raise HttpError(status, error_message(body))
+        return json.loads(body or b"{}")
 
     def _headers(self, beta: str | None = None) -> dict:
         headers = {
