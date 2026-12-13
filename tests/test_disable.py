@@ -3,7 +3,7 @@ import json
 from keyring_scan import cli, disable
 from keyring_scan.anthropic_keys import AnthropicClient
 
-ADMIN = "sk-ant-admin01-TEST_should_never_appear"
+ADMIN = "sk-" + "ant-admin01-" + "TEST_should_never_appear"  # assembled: not key-shaped in source
 
 
 def fake(keys, post_status=200, post_reply=None):

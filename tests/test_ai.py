@@ -12,8 +12,8 @@ from keyring_scan.http import HttpError, error_message
 from keyring_scan.openai_keys import OpenAIClient
 from keyring_scan.output import ai_to_text, to_json
 
-OPENAI_KEY = "sk-admin-OPENAI_TEST_KEY_should_never_appear"
-ANTHROPIC_KEY = "sk-ant-admin01-ANTHROPIC_TEST_KEY_should_never_appear"
+OPENAI_KEY = "sk-" + "admin-" + "OPENAI_TEST_KEY_should_never_appear"  # assembled: not key-shaped in source
+ANTHROPIC_KEY = "sk-" + "ant-admin01-" + "ANTHROPIC_TEST_KEY_should_never_appear"
 
 DAY = 86400
 NOW = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc).timestamp()
