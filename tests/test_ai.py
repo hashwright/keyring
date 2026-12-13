@@ -55,7 +55,7 @@ def openai_routes():
                 "data": [
                     {
                         "id": "key_bot", "name": "ci-bot", "created_at": days_ago(200), "last_used_at": days_ago(90),
-                        "status": "active", "redacted_value": "sk-...zzzz",
+                        "status": "active", "redacted_value": "sk-...zzzz", "owner_project_access": "inactive",
                         "owner": {"type": "service_account", "service_account": {"id": "svc_1", "name": "ci"}},
                     }
                 ],
@@ -66,7 +66,9 @@ def openai_routes():
             "data": [
                 {
                     "id": "key_alex", "name": "prod-backend", "created_at": days_ago(120), "last_used_at": days_ago(2),
-                    "status": "active", "redacted_value": "sk-...abcd",
+                    "status": "active", "redacted_value": "sk-...abcd", "owner_project_access": "active",
+                    "spend_limit": {"currency": "USD", "enforcement": {"status": "enforcing"}, "interval": "month",
+                                    "threshold_amount": 50000},
                     "owner": {"type": "user", "user": {"id": "user_a", "email": "alex@example.com", "name": "Alex"}},
                 }
             ],
@@ -115,10 +117,12 @@ def test_openai_keys_owners_and_spend():
     assert alex["unused_30d"] is False
     assert bot["owner"] == "service account: ci" and bot["no_owner"] is True
     assert bot["unused_30d"] is True and bot["spend_30d_usd"] == 0.0
+    assert alex["spend_cap"] == "$500/month" and bot["spend_cap"] == "none"
+    assert alex["expires"] == "never" and bot["owner_lost_access"] is True
     assert result["spend"]["not_tied_to_listed_key_30d_usd"] == 3.5
     assert result["summary"] == (
-        "OpenAI: 2 keys, 1 with no human owner, 1 unused for 30+ days, "
-        "top spend $58.86/day on 'prod-backend' (last 7 days), $3.50 in 30 days not tied to a listed key."
+        "OpenAI: 2 keys, 1 whose owner lost project access, 1 with no human owner, 1 unused for 30+ days, "
+        "2 never expire, 1 with no spend cap, top spend $58.86/day on 'prod-backend' (last 7 days), $3.50 in 30 days not tied to a listed key."
     )
 
 
@@ -177,6 +181,10 @@ def anthropic_routes():
         return 200, {"data": [
             {"type": "api_key", "id": "apikey_alex", "name": "prod", "created_at": "2026-09-01T00:00:00Z",
              "created_by": {"id": "user_alex", "type": "user"}, "status": "active",
+             "principal": {"type": "user_actor", "user_id": "user_alex"}, "expires_at": "2027-09-01T00:00:00Z",
+             "scope": {"type": "workspace", "workspace_id": "wrkspc_1"}},
+            {"type": "api_key", "id": "apikey_ghost", "name": "batch-jobs", "created_at": "2026-02-01T00:00:00Z",
+             "created_by": {"id": "user_gone", "type": "user"}, "status": "active", "principal": None,
              "scope": {"type": "workspace", "workspace_id": "wrkspc_1"}},
         ], "has_more": True, "first_id": "apikey_alex", "last_id": "apikey_alex"}
 
@@ -204,7 +212,12 @@ def test_anthropic_keys_creators_and_spend():
     api = FakeApi(anthropic_routes())
     result = anthropic_keys.scan(AnthropicClient(ANTHROPIC_KEY, transport=api), NOW)
 
-    prod, old, gone = result["keys"]["items"]
+    prod, ghost, old, gone = result["keys"]["items"]
+    assert prod["key_type"] == "personal" and prod["acts_as"] == "alex@example.com" and prod["survives_leavers"] is False
+    assert prod["expires"] == "2027-09-01" and prod["creator_left"] is False
+    assert ghost["key_type"] == "legacy" and ghost["acts_as"] == "no one" and ghost["creator_left"] is True
+    assert ghost["owner"] == "user_gone"  # not in the user list any more
+    assert old["key_type"] == "legacy" and old["creator_left"] is False  # creator unknown: not claimed
     assert prod["owner"] == "alex@example.com" and prod["workspace"] == "wrkspc_1"
     assert prod["spend_7d_usd"] == 412.8 and prod["spend_30d_usd"] == 422.8
     assert prod["last_spend"] == "2026-12-10" and prod["unused_30d"] is False
@@ -214,7 +227,8 @@ def test_anthropic_keys_creators_and_spend():
     assert gone["status"] == "archived"
     assert result["spend"]["not_tied_to_listed_key_30d_usd"] == 2.5
     assert result["summary"] == (
-        "Anthropic: 3 keys (2 active), 1 with no human owner, 1 unused for 30+ days, "
+        "Anthropic: 4 keys (3 active), 1 created by someone who has left, 2 legacy (outlive every leaver), "
+        "2 unused for 30+ days, 2 never expire, "
         "top spend $58.97/day on 'prod' (last 7 days), $2.50 in 30 days not tied to a listed key."
     )
 
@@ -245,7 +259,7 @@ def test_anthropic_spend_failure_keeps_key_list():
     routes = anthropic_routes()
     routes["/v1/organizations/analytics/cost"] = (400, {"type": "error", "error": {"type": "invalid_request_error", "message": "bad range"}})
     result = anthropic_keys.scan(AnthropicClient(ANTHROPIC_KEY, transport=FakeApi(routes)), NOW)
-    assert len(result["keys"]["items"]) == 3
+    assert len(result["keys"]["items"]) == 4
     assert result["keys"]["items"][0]["unused_30d"] is None
     assert result["spend"]["error"] == "HTTP 400: bad range"
     text = ai_to_text(result)

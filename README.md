@@ -11,13 +11,16 @@ When a person leaves, their laptop gets wiped and their account gets disabled. B
 uvx keyring-scan demo        # or: pipx run keyring-scan demo
 ```
 ```
-alex@acme.example (alexdev): 5 things still live.
-  GitHub     org member            alexdev              still an admin of acme-demo
-  GitHub     deploy key            ci-deploy            deploy key on billing-api, can write, last used 2026-12-11
-  GitHub     fine grained token    laptop-deploys       4 permissions on all repos, expires never, last used 2026-12-11
-  OpenAI     api key               prod-backend         project Backend, $2,884.17 last 7 days, last used 2026-12-13
-  Anthropic  api key               test                 workspace Default, $0.00 last 7 days, last spend none in 30d
-             switch it off (reversible): keyring-scan disable anthropic:apikey_demo_test
+alex@acme.example (alexdev): 5 findings.
+  Still has access: remove them
+    GitHub     org member             alexdev          still an admin of acme-demo
+  Will break when you remove them: move these to a service account first
+    GitHub     fine-grained token     laptop-deploys   acts as them; 4 permissions on all repos, expires never, last used 2026-12-11
+    OpenAI     personal key           prod-backend     acts as them; $2,884.17 last 7 days, last used 2026-12-13, expires never
+  Will survive them: clean these up, removing the person won't
+    GitHub     deploy key             ci-deploy        on billing-api, can write, last used 2026-12-11; deploy keys belong to no one
+    Anthropic  legacy key             test             legacy key they created; $0.00 last 7 days, last spend none in 30d, expires never
+               switch it off (reversible): keyring-scan disable anthropic:apikey_demo_test
 ```
 
 ### Why you can trust it
@@ -44,15 +47,15 @@ Teams where every human and machine uses SSO and short-lived credentials, with n
 - **Fine-grained personal access tokens**: owner, permissions, expiry, last used. GitHub only lets a GitHub App list these, so run `keyring-scan github-app setup --org YOUR_ORG` once: it creates your org's *own* private, read-only app (you approve it in the browser) and keeps its key on your machine. See [ACCESS.md](ACCESS.md).
 
 **OpenAI** (`keyring-scan openai`)
-- Every API key in every project: owner (person or service account), created, last used
+- Every API key in every project: owner (person or service account), created, last used, expiry, spend cap, and whether the owner lost project access
 - **Spend per key** over the last 7 and 30 days, from OpenAI's costs API
 
 **Anthropic** (`keyring-scan anthropic`)
-- Every API key: who created it, workspace, status
+- Every API key: its type (personal, service account, or **legacy workspace key that acts as no one**), who created it and whether they've left the org, expiry, workspace, status
 - **Spend per key** over the last 7 and 30 days, from Anthropic's cost analytics API. Anthropic doesn't report a "last used" date, so the last day a key had spend stands in for it.
 
-**Leaver report** (`keyring-scan leavers --person alex@example.com,alexgh --org YOUR_ORG`)
-- Everything one person still has live across GitHub, OpenAI and Anthropic: org membership, deploy keys they added, and active AI keys they own (with spend)
+**Leaver report** (`keyring-scan leavers --person alex@example.com,alexgh --org YOUR_ORG`), best run *before* removing someone
+- Everything one person has across GitHub, OpenAI and Anthropic, grouped by what removing them does: **still has access**, **will break** (acts as them and was used this week: move it to a service account first), **will survive them** (deploy keys, legacy and service-account keys they created: clean up), and **stops by itself**
 - Give each person's aliases separated by commas (email for OpenAI/Anthropic, login for GitHub), or a file of people with `--file`
 - Matching is exact (case-insensitive), never partial: `alex` never matches `alexandra`. Sources that can't be checked are named, not hidden.
 

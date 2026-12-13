@@ -38,14 +38,25 @@ def money(value: float | None) -> str:
 
 
 def note(item: dict[str, Any]) -> str:
+    """Short risk labels for one key, most serious first."""
     if item.get("status", "active") != "active":
         return ""
     notes = []
-    if item.get("no_owner"):
+    if item.get("creator_left"):
+        notes.append("creator left")
+    if item.get("owner_lost_access"):
+        notes.append("owner lost access")
+    if item.get("key_type") == "legacy":
+        notes.append("legacy: outlives everyone")
+    if item.get("no_owner") and item.get("key_type") != "legacy":
         notes.append("no human owner")
     if item.get("unused_30d"):
         notes.append("unused 30d+")
-    return "; ".join(notes)
+    if item.get("expires") == "never":
+        notes.append("never expires")
+    if item.get("spend_cap") == "none":
+        notes.append("no spend cap")
+    return ", ".join(notes)
 
 
 def summary_line(label: str, result: dict[str, Any]) -> str:
@@ -59,12 +70,20 @@ def summary_line(label: str, result: dict[str, Any]) -> str:
         head += f" ({len(active)} active)"
     parts = [head]
 
-    no_owner = sum(1 for i in active if i.get("no_owner"))
-    if no_owner:
-        parts.append(f"{no_owner} with no human owner")
-    unused = sum(1 for i in active if i.get("unused_30d"))
-    if unused:
-        parts.append(f"{unused} unused for 30+ days")
+    def count(test) -> int:
+        return sum(1 for i in active if test(i))
+
+    for n, text in (
+        (count(lambda i: i.get("creator_left")), "created by someone who has left"),
+        (count(lambda i: i.get("owner_lost_access")), "whose owner lost project access"),
+        (count(lambda i: i.get("key_type") == "legacy"), "legacy (outlive{s} every leaver)"),
+        (count(lambda i: i.get("no_owner") and i.get("key_type") != "legacy"), "with no human owner"),
+        (count(lambda i: i.get("unused_30d")), "unused for 30+ days"),
+        (count(lambda i: i.get("expires") == "never"), "never expire{s}"),
+        (count(lambda i: i.get("spend_cap") == "none"), "with no spend cap"),
+    ):
+        if n:
+            parts.append(f"{n} {text.format(s='s' if n == 1 else '')}")
 
     if spend["error"]:
         parts.append("spend unavailable (see below)")

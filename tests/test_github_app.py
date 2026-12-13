@@ -218,6 +218,6 @@ def test_app_errors_are_a_section_error():
 def test_leaver_report_includes_live_fine_grained_tokens_only():
     gh = scan_org(GitHubClient("ghp_user", transport=org_transport), "acme", app_token=lambda: "ghs_app_token")
     alex = leavers.build_report([["alexgh"]], {"github": {"scan": gh}})["people"][0]["findings"]
-    assert [f["name"] for f in alex if f["kind"] == "fine_grained_token"] == ["laptop"]
+    assert [f["name"] for f in alex if f["kind"] == "fine-grained token"] == ["laptop"]
     sam = leavers.build_report([["sam"]], {"github": {"scan": gh}})["people"][0]["findings"]
-    assert not [f for f in sam if f["kind"] == "fine_grained_token"]  # expired: not live
+    assert not [f for f in sam if f["kind"] == "fine-grained token"]  # expired: not live

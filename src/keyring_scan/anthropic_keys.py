@@ -127,9 +127,11 @@ def scan(client: AnthropicClient, now: float) -> dict[str, Any]:
         result["keys"]["error"] = explain(err)
 
     emails: dict[str, str] = {}
+    users_ok = False
     if keys:
         try:
             emails = {u["id"]: u.get("email") or u.get("name") or u["id"] for u in client.list_all("/organizations/users")}
+            users_ok = True
         except HttpError:
             pass  # Owners fall back to user ids; the key list is still useful.
 
@@ -166,6 +168,19 @@ def scan(client: AnthropicClient, now: float) -> dict[str, Any]:
             owner, human = "unknown", False
         scope = key.get("scope") or {}
         created = parse_iso(key.get("created_at"))
+        # Key type, from `principal` (docs: "The principal the API key acts as ..., or null if the
+        # API key is not bound to a principal"). Personal keys stop when their user leaves; service
+        # account keys when the account is archived; legacy workspace keys "act as no one" and
+        # keep working after the people who set them up have left.
+        principal = key.get("principal") or {}
+        if principal.get("type") == "user_actor":
+            key_type, acts_as = "personal", emails.get(principal.get("user_id", ""), principal.get("user_id") or "unknown user")
+        elif principal.get("type") == "service_account_actor":
+            key_type, acts_as = "service account", f"service account: {principal.get('service_account_id', '?')}"
+        else:
+            key_type, acts_as = "legacy", "no one"
+        creator_id = creator.get("id") if creator.get("type") == "user" else None
+        expires = parse_iso(key.get("expires_at"))
         week, month, last = totals.pop(key.get("id"), [0.0, 0.0, 0.0]) if spend_ok else (None, None, None)
         result["keys"]["items"].append(
             {
@@ -174,6 +189,12 @@ def scan(client: AnthropicClient, now: float) -> dict[str, Any]:
                 "name": key.get("name") or "(unnamed)",
                 "owner": owner,
                 "no_owner": not human,
+                "key_type": key_type,
+                "acts_as": acts_as,
+                "survives_leavers": key_type != "personal",
+                # Only knowable when the user list was readable.
+                "creator_left": (creator_id is not None and creator_id not in emails) if users_ok else None,
+                "expires": date_of(expires) if expires else "never",
                 "created": date_of(created),
                 "status": key.get("status") or "active",
                 "last_spend": (date_of(last) if last else "none in 30d") if spend_ok else "n/a",

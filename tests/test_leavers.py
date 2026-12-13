@@ -28,8 +28,14 @@ GITHUB = {
 }
 
 
+from datetime import datetime, timezone
+
+NOW = datetime(2026, 12, 13, 12, tzinfo=timezone.utc).timestamp()
+
+
 def ai_key(**kw):
-    base = {"id": "k", "name": "k", "owner": "", "status": "active", "spend_7d_usd": 0.0, "spend_30d_usd": 0.0}
+    base = {"id": "k", "name": "k", "owner": "", "status": "active", "spend_7d_usd": 0.0, "spend_30d_usd": 0.0,
+            "key_type": "personal", "expires": "never"}
     base.update(kw)
     return base
 
@@ -39,12 +45,20 @@ OPENAI = {"provider": "openai", "keys": {"error": None, "items": [
     ai_key(id="key_2", name="alexs-old", owner="alex@acme.io", project="Backend", last_used="2026-06-01", status="inactive"),
     ai_key(id="key_3", name="k-alexandra", owner="alexandra@acme.io", project="Web", last_used="2026-12-12"),
     ai_key(id="key_4", name="other-domain", owner="alex@acme.io.evil.com", project="Web", last_used="never"),
-    ai_key(id="key_5", name="ci", owner="service account: alex@acme.io", project="Web", last_used="never"),
+    ai_key(id="key_5", name="ci", owner="service account: alex@acme.io", project="Web", last_used="never",
+           key_type="service account"),
 ]}, "spend": {"error": None}}
 
 ANTHROPIC = {"provider": "anthropic", "keys": {"error": None, "items": [
-    ai_key(id="apikey_9", name="test", owner="ALEX@acme.io", workspace="wrkspc_1", last_spend="none in 30d"),
-    ai_key(id="apikey_8", name="k2", owner="alex.k@acme.io", workspace="wrkspc_1", last_spend="2026-12-12"),
+    # Legacy key alex created: acts as no one, survives him.
+    ai_key(id="apikey_9", name="test", owner="ALEX@acme.io", acts_as="no one", key_type="legacy",
+           workspace="wrkspc_1", last_spend="none in 30d"),
+    # Personal key acting as alex, idle: stops when he is removed.
+    ai_key(id="apikey_7", name="laptop", owner="alex@acme.io", acts_as="alex@acme.io", workspace="wrkspc_1",
+           last_spend="2026-10-01", expires="2027-01-01"),
+    # Someone else's personal key.
+    ai_key(id="apikey_8", name="k2", owner="alex.k@acme.io", acts_as="alex.k@acme.io", workspace="wrkspc_1",
+           last_spend="2026-12-12", spend_7d_usd=3.0),
 ]}, "spend": {"error": None}}
 
 
@@ -55,18 +69,19 @@ def sources(**over):
 
 
 def findings_for(aliases, srcs=None):
-    report = leavers.build_report([aliases], srcs or sources())
+    report = leavers.build_report([aliases], srcs or sources(), now=NOW)
     return report["people"][0]["findings"]
 
 
 def test_alex_is_found_everywhere_and_only_alex():
     found = findings_for(["alex@acme.io", "alexgh"])
-    got = {(f["source"], f["kind"], f["name"]) for f in found}
+    got = {(f["source"], f["kind"], f["name"], f["effect"]) for f in found}
     assert got == {
-        ("github", "org_member", "alexgh"),
-        ("github", "deploy_key", "prod-deploy"),        # added_by "AlexGH": case differs, same login
-        ("openai", "api_key", "prod-backend"),
-        ("anthropic", "api_key", "test"),               # owner "ALEX@acme.io": case differs, same email
+        ("github", "org member", "alexgh", "access"),
+        ("github", "deploy key", "prod-deploy", "survives"),      # added_by "AlexGH": same login, other case
+        ("openai", "personal key", "prod-backend", "breaks"),     # acts as alex, used 2 days ago
+        ("anthropic", "legacy key", "test", "survives"),          # owner "ALEX@acme.io": same email, other case
+        ("anthropic", "personal key", "laptop", "stops"),         # acts as alex, idle since October
     }
 
 
@@ -84,23 +99,27 @@ def test_inactive_keys_are_not_still_live():
 
 
 def test_api_key_findings_carry_a_provider_id_for_later_disable():
-    ids = {f.get("id") for f in findings_for(["alex@acme.io"]) if f["kind"] == "api_key"}
-    assert ids == {"openai:key_1", "anthropic:apikey_9"}
+    ids = {f["id"] for f in findings_for(["alex@acme.io"]) if "id" in f}
+    assert ids == {"openai:key_1", "anthropic:apikey_9", "anthropic:apikey_7"}
 
 
 def test_someone_with_nothing_left_gets_a_clean_bill():
-    report = leavers.build_report([["sam@acme.io"]], sources())
+    report = leavers.build_report([["sam@acme.io"]], sources(), now=NOW)
     assert report["people"][0]["findings"] == []
-    assert "nothing still live" in leavers.to_text(report)
+    assert "nothing found" in leavers.to_text(report)
 
 
-def test_text_report_reads_like_the_demo():
-    report = leavers.build_report([["alex@acme.io", "alexgh"]], sources())
+def test_text_report_groups_by_what_removal_does():
+    report = leavers.build_report([["alex@acme.io", "alexgh"]], sources(), now=NOW)
     text = leavers.to_text(report)
-    assert "alex@acme.io (alexgh): 4 things still live." in text
+    assert "alex@acme.io (alexgh): 5 findings." in text
+    order = [text.index(h) for h in ("Still has access", "Will break when you remove them",
+                                     "Will survive them", "Stops when you remove them")]
+    assert order == sorted(order)  # the safe order of work
     assert "$2,884.00 last 7 days" in text
-    assert "Checked: GitHub, OpenAI, Anthropic." in text
     assert "switch it off (reversible): keyring-scan disable anthropic:apikey_9" in text
+    assert "keyring-scan disable anthropic:apikey_7" not in text  # it stops by itself: no action offered
+    assert "Checked: GitHub, OpenAI, Anthropic." in text
 
 
 def test_skipped_and_failed_sources_are_stated_not_hidden():
@@ -124,7 +143,7 @@ def test_cli_leavers(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_leaver_sources", lambda org: sources())
     assert cli.main(["leavers", "--person", "alex@acme.io,alexgh"]) == 0
     out = capsys.readouterr().out
-    assert "4 things still live" in out and "Generated by keyring-scan" in out
+    assert "5 findings" in out and "Generated by keyring-scan" in out
 
     assert cli.main(["leavers", "--person", "alex@acme.io", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
@@ -146,7 +165,8 @@ def test_demo_runs_offline_and_shows_every_kind_of_finding(capsys):
     assert cli.main(["demo"]) == 0
     out = capsys.readouterr().out
     assert "FAKE data" in out
-    for expected in ("org member", "deploy key", "fine grained token", "prod-backend", "$2,884.17 last 7 days",
+    for expected in ("org member", "deploy key", "fine-grained token", "prod-backend", "$2,884.17 last 7 days",
+                     "Will break when you remove them", "Will survive them",
                      "keyring-scan disable anthropic:apikey_demo_test", "Generated by keyring-scan"):
         assert expected in out, expected
     assert "alexandra" not in out.split("Org-wide summaries")[0]  # the look-alike is never accused

@@ -104,6 +104,9 @@ def scan(client: OpenAIClient, now: float) -> dict[str, Any]:
                 owner, human = _owner(key)
                 created = key.get("created_at")
                 last = key.get("last_used_at")
+                limit = key.get("spend_limit") or {}
+                enforced = (limit.get("enforcement") or {}).get("status") == "enforcing"
+                cap = f"${limit.get('threshold_amount', 0) / 100:,.0f}/{limit.get('interval', 'month')}" if enforced else "none"
                 result["keys"]["items"].append(
                     {
                         "project": project.get("name") or project["id"],
@@ -112,6 +115,11 @@ def scan(client: OpenAIClient, now: float) -> dict[str, Any]:
                         "name": key.get("name") or "(unnamed)",
                         "owner": owner,
                         "no_owner": not human,
+                        "key_type": "personal" if human else "service account",
+                        # OpenAI: "Whether the API key's owner currently has effective access to the project."
+                        "owner_lost_access": key.get("owner_project_access") == "inactive",
+                        "expires": date_of(key.get("expires_at")) if key.get("expires_at") else "never",
+                        "spend_cap": cap,
                         "created": date_of(created),
                         "last_used": date_of(last) if last else "never",
                         "status": key.get("status") or "active",

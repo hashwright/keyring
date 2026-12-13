@@ -85,8 +85,10 @@ def _ai_rows(provider: str, items: list[dict]) -> list[dict]:
     rows = []
     for i in items:
         row = {"project": i["project"]} if provider == "openai" else {"workspace": i["workspace"]}
-        row.update({"name": i["name"], "owner": i["owner"], "created": i["created"]})
+        row.update({"name": i["name"], "type": i.get("key_type", ""), "owner": i["owner"], "created": i["created"],
+                    "expires": i.get("expires", "")})
         if provider == "openai":
+            row["cap"] = i.get("spend_cap", "")
             row["last used"] = i["last_used"]
         else:
             row["status"] = i["status"]
