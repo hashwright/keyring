@@ -106,6 +106,7 @@ def run() -> str:
         "  keyring-scan github --org YOUR_ORG          (uses your gh login)",
         "  keyring-scan openai | anthropic             (needs an org admin key in .env)",
         "  keyring-scan leavers --person EMAIL,LOGIN --org YOUR_ORG",
+        "  keyring-scan counts --org YOUR_ORG          (numbers only, safe to share)",
         "What it reads and why: https://github.com/hashwright/keyring/blob/main/ACCESS.md",
     ]
     return "\n".join(lines) + "\n"

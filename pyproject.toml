@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keyring-scan"
-version = "0.4.1"
+version = "0.5.0"
 description = "Find the keys, tokens, bots and app access that are still live after someone leaves your team."
 readme = "README.md"
 requires-python = ">=3.10"

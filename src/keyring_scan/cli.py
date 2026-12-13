@@ -12,7 +12,7 @@ import os
 import sys
 import time
 
-from . import __version__, agents, anthropic_keys, demo, disable, github_app, leavers, openai_keys
+from . import __version__, agents, anthropic_keys, counts, demo, disable, github_app, leavers, openai_keys
 from .auth import TokenError, get_github_token
 from .client import GitHubClient
 from .env import KeyMissing, get_admin_key, load_dotenv
@@ -83,6 +83,14 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--file", help="A file with one person per line (aliases comma separated, # for comments).")
     lv.add_argument("--org", help="GitHub organization to check. Without it GitHub is skipped.")
     lv.add_argument("--json", action="store_true", help="Print JSON instead of text.")
+
+    ct = sub.add_parser(
+        "counts",
+        help="Numbers only, across every provider you've set up. Safe to paste: no names, ids or amounts.",
+        description="Count findings across GitHub, OpenAI and Anthropic without printing any name, id, email or amount.",
+    )
+    ct.add_argument("--org", help="GitHub organization to include. Without it GitHub is skipped.")
+    ct.add_argument("--json", action="store_true", help="Print JSON instead of text.")
 
     for verb, text in (("disable", "Switch a key off, reversibly. Prints the undo command."),
                        ("enable", "Switch a key back on (the undo for disable).")):
@@ -181,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
         report = leavers.build_report(people, _leaver_sources(args.org))
         print(to_json(report) if args.json else leavers.to_text(report) + FOOTER, end="" if not args.json else "\n")
         return 1 if any(s["error"] for s in report["sources"].values()) else 0
+
+    if args.command == "counts":
+        report = counts.build(_leaver_sources(args.org))
+        print(to_json(report) if args.json else counts.to_text(report), end="" if not args.json else "\n")
+        return 1 if any("error" in p for p in report["providers"].values()) else 0
 
     if args.command in ("disable", "enable"):
         client = None

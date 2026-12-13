@@ -75,13 +75,18 @@ Teams where every human and machine uses SSO and short-lived credentials, with n
 - Says whether each file is **committed to git** (rotate the key), untracked (one `git add .` away), or ignored
 - Shows only the key type and last 4 characters. Exit code `3` when keys are found, so it can gate CI
 
+**Counts you can share** (`keyring-scan counts [--org YOUR_ORG]`)
+- Numbers only, across every provider you've set up: legacy keys, keys that never expire, keys with no spend cap, deploy keys that can write, and how many AI keys were **used in the last 30 days without the 2026 protections**
+- No key names, ids, emails, logins or amounts (a test enforces this), so you can paste it into a chat or an issue
+
 Each run starts with a one-line summary, e.g. *"OpenAI: 12 keys, 2 with no human owner, 3 unused for 30+ days, top spend $412.00/day on 'prod-backend' (last 7 days)."*
 
 It **runs on your machine, reads only, and never stores or prints a token, a key or any secret value.** It has zero runtime dependencies.
 
 ## Try it
 ```bash
-pip install -e .            # from a clone of this repo
+pip install keyring-scan    # or run anything with: uvx keyring-scan ...
+keyring-scan demo           # fake company, no accounts or network needed
 
 # GitHub: reuses your gh login (or set GITHUB_TOKEN)
 gh auth login
@@ -91,6 +96,9 @@ keyring-scan github --org YOUR_ORG
 cp .env.example .env        # then paste your keys into .env (git ignores it)
 keyring-scan openai
 keyring-scan anthropic
+
+# Everything at once, numbers only (safe to share)
+keyring-scan counts --org YOUR_ORG
 ```
 - OpenAI admin keys: https://platform.openai.com/settings/organization/admin-keys (`sk-admin-...`)
 - Anthropic admin keys: https://console.anthropic.com/settings/admin-keys (`sk-ant-admin...`)
