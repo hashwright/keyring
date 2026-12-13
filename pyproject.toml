@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keyring-scan"
+version = "0.1.0"
+description = "Find the keys, tokens, bots and app access that are still live after someone leaves your team."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+# No runtime dependencies on purpose: a security tool should have a tiny supply chain.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+keyring-scan = "keyring_scan.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

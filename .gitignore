@@ -1,0 +1,16 @@
+# Secrets: never commit these
+.env
+.env.*
+*.key
+*.pem
+id_*
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+# Scan output can contain names of people and systems
+scan-*.json
