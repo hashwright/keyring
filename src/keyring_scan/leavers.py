@@ -48,6 +48,10 @@ def _github(aliases: list[str], scan: dict) -> list[dict]:
             access = "can write" if k["write_access"] else "read-only"
             found.append({"source": "github", "kind": "deploy_key", "name": k["title"],
                           "detail": f"deploy key on {k['repo']}, {access}, last used {k['last_used']}"})
+    for t in (scan.get("fine_grained_tokens") or {}).get("items", []):
+        if _is(aliases, t["owner"]) and t["expires"] != "EXPIRED":
+            found.append({"source": "github", "kind": "fine_grained_token", "name": t["token_name"],
+                          "detail": f"{t['permissions']} permissions on {t['repos']} repos, expires {t['expires']}, last used {t['last_used']}"})
     return found
 
 

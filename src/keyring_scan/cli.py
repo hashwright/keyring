@@ -12,7 +12,7 @@ import os
 import sys
 import time
 
-from . import __version__, anthropic_keys, disable, leavers, openai_keys
+from . import __version__, anthropic_keys, disable, github_app, leavers, openai_keys
 from .auth import TokenError, get_github_token
 from .client import GitHubClient
 from .env import KeyMissing, get_admin_key, load_dotenv
@@ -36,6 +36,20 @@ def build_parser() -> argparse.ArgumentParser:
     gh = sub.add_parser("github", help="Scan a GitHub organization.")
     gh.add_argument("--org", required=True, help="GitHub organization name, e.g. hashwright-lab")
     gh.add_argument("--json", action="store_true", help="Print JSON instead of a table.")
+
+    app = sub.add_parser("github-app", help="Set up the read-only GitHub App that lists fine-grained tokens.")
+    app_sub = app.add_subparsers(dest="app_command", required=True)
+    setup = app_sub.add_parser(
+        "setup",
+        help="Create your org's own read-only GitHub App (opens your browser).",
+        description=(
+            "Creates a private, read-only GitHub App owned by your org, from a manifest. Its only permission is "
+            "reading fine-grained personal access tokens. The app's private key is saved on this machine only "
+            "(~/.keyring-scan). You must be an org owner."
+        ),
+    )
+    setup.add_argument("--org", required=True)
+    setup.add_argument("--name", help="App name (GitHub app names are global; default 'keyring-scan <org>').")
 
     for name, (module, _cls, help_text) in PROVIDERS.items():
         p = sub.add_parser(name, help=help_text, description=f"{help_text} Reads {module.ENV_VAR} from the environment or .env.")
@@ -63,13 +77,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _app_token(org: str):
+    """Returns a callable for scan_org: a 1-hour app token, or None when no app is set up."""
+    def token():
+        creds = github_app.load_credentials(org)
+        return github_app.installation_token(org, creds) if creds else None
+    return token
+
+
 def _leaver_sources(org: str | None) -> dict[str, dict]:
     now = time.time()
     sources: dict[str, dict] = {}
     if org:
         try:
-            gh = scan_org(GitHubClient(get_github_token()), org)
-            errors = [gh[k]["error"] for k, _ in SECTIONS if k != "org_settings" and gh[k]["error"]]
+            gh = scan_org(GitHubClient(get_github_token()), org, app_token=_app_token(org))
+            errors = [gh[k]["error"] for k, _ in SECTIONS if k != "org_settings" and gh.get(k) and gh[k]["error"]]
             sources["github"] = {"scan": gh, "error": "; ".join(errors) or None}
         except TokenError as err:
             sources["github"] = {"error": str(err)}
@@ -96,10 +118,21 @@ def main(argv: list[str] | None = None) -> int:
         except TokenError as err:
             print(f"keyring-scan: {err}", file=sys.stderr)
             return 2
-        result = scan_org(GitHubClient(token), args.org)
+        result = scan_org(GitHubClient(token), args.org, app_token=_app_token(args.org))
         print(to_json(result) if args.json else to_text(result) + FOOTER, end="" if not args.json else "\n")
         # Exit 1 if any section could not be read, so scripts can tell.
-        return 1 if any(result[key]["error"] for key, _ in SECTIONS) else 0
+        return 1 if any(result[key]["error"] for key, _ in SECTIONS if key in result) else 0
+
+    if args.command == "github-app":
+        try:
+            path, install_url = github_app.setup(args.org, args.name)
+        except github_app.AppError as err:
+            print(f"keyring-scan: {err}", file=sys.stderr)
+            return 1
+        print(f"Created the app. Its private key is saved in {path} (keep it private).")
+        print(f"Last step: install it on {args.org}: {install_url}")
+        print(f"Then run: keyring-scan github --org {args.org}")
+        return 0
 
     if args.command in PROVIDERS:
         module, client_class, _help = PROVIDERS[args.command]

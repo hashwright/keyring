@@ -12,6 +12,7 @@ When a person leaves, their laptop gets wiped and their account gets disabled. B
 - Org members (and who is an admin), outside collaborators
 - Deploy keys on every repo: who added them, whether they can write, when they were last used
 - Installed GitHub Apps and how much access they have
+- **Fine-grained personal access tokens**: owner, permissions, expiry, last used. GitHub only lets a GitHub App list these, so run `keyring-scan github-app setup --org YOUR_ORG` once: it creates your org's *own* private, read-only app (you approve it in the browser) and keeps its key on your machine. See [ACCESS.md](ACCESS.md).
 
 **OpenAI** (`keyring-scan openai`)
 - Every API key in every project: owner (person or service account), created, last used

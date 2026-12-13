@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CODE_PATH = re.compile(r'f?"(/(?:orgs|repos|organization|organizations)/?[^"?]*)"')
+CODE_PATH = re.compile(r'f?"(/(?:orgs|repos|organization|organizations|app|app-manifests)/?[^"?]*)"')
 DOC_PATH = re.compile(r"`(?:GET|POST) (/[^`?\s]+)")
 
 

@@ -46,6 +46,19 @@ def error_message(body: bytes) -> str:
     return "request failed"
 
 
+def urllib_request(method: str, url: str, headers: dict, body: bytes | None = None) -> "tuple[int, dict, bytes]":
+    """One HTTP request of any method; HTTP errors come back as a status, not an exception."""
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, dict(response.headers), response.read()
+    except urllib.error.HTTPError as err:
+        return err.code, dict(err.headers or {}), err.read() or b""
+
+
 def build_url(root: str, path: str, params: list[tuple[str, str]] | None = None) -> str:
     query = urllib.parse.urlencode(params or [])
     return f"{root}{path}" + (f"?{query}" if query else "")

@@ -3,7 +3,7 @@
 keyring-scan handles powerful credentials (GitHub tokens, OpenAI and Anthropic admin keys), so security reports get top priority.
 
 ## Reporting a vulnerability
-**Please don't open a public issue.** Report privately through GitHub: go to the repository's **Security** tab and click **Report a vulnerability** (GitHub private vulnerability reporting).
+**Please don't open a public issue.** Report privately through GitHub: go to the repository's **Security** tab and click **Report a vulnerability** (GitHub private vulnerability reporting, available once the repository is public). Until then, open an issue that says only "security contact please", with no details, and the maintainer will reach out privately.
 
 Please include what you found, how to reproduce it, and the version (`keyring-scan --version`).
 

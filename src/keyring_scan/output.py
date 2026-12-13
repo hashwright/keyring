@@ -15,6 +15,7 @@ SECTIONS = [
     ("outside_collaborators", "Outside collaborators"),
     ("deploy_keys", "Deploy keys (machine access to repos)"),
     ("app_installations", "Installed GitHub Apps"),
+    ("fine_grained_tokens", "Fine-grained personal access tokens"),
 ]
 
 
@@ -50,6 +51,9 @@ def github_summary(result: dict[str, Any]) -> str:
         count("deploy_keys", "deploy key") + ("" if keys["error"] or not writable else f" ({writable} can write)"),
         count("app_installations", "installed app"),
     ]
+    pats = result.get("fine_grained_tokens")
+    if pats and not pats.get("skipped"):
+        parts.append(count("fine_grained_tokens", "fine-grained token"))
     settings = result.get("org_settings", {"items": [], "error": "missing"})
     if not settings["error"] and settings["items"]:
         parts.append(f"deploy keys {settings['items'][0]['meaning']}")
@@ -59,11 +63,16 @@ def github_summary(result: dict[str, Any]) -> str:
 def to_text(result: dict[str, Any]) -> str:
     parts = [f"keyring-scan: GitHub org '{result['org']}'", github_summary(result), ""]
     for key, title in SECTIONS:
-        section = result[key]
+        section = result.get(key)
+        if section is None:
+            continue
         count = len(section["items"])
         parts.append(f"== {title} ({count}) ==" if key != "org_settings" else f"== {title} ==")
         if section["error"]:
             parts.append(f"  ! Could not read this section. {section['error']}")
+        elif section.get("skipped"):
+            parts[-1] = f"== {title} =="
+            parts.append(f"  - Not checked. {section['skipped']}")
         elif count == 0:
             parts.append("  (none found)")
         else:

@@ -18,7 +18,7 @@ from typing import Any
 import json
 
 from .client import Transport, urllib_transport
-from .http import USER_AGENT, HttpError, build_url, error_message, get_json
+from .http import USER_AGENT, HttpError, build_url, error_message, get_json, urllib_request
 from .spend import DAY, SCHEMA_VERSION, date_of, iso, parse_iso, summary_line, windows
 
 API_ROOT = "https://api.anthropic.com/v1"
@@ -30,15 +30,7 @@ MAX_PAGES = 1000
 
 
 def urllib_post(url: str, headers: dict, body: bytes) -> "tuple[int, dict, bytes]":
-    import urllib.error
-    import urllib.request
-
-    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status, dict(response.headers), response.read()
-    except urllib.error.HTTPError as err:
-        return err.code, dict(err.headers or {}), err.read() or b""
+    return urllib_request("POST", url, headers, body)
 
 
 class AnthropicClient:
