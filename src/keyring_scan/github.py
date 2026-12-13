@@ -19,6 +19,17 @@ def _section(fn) -> dict[str, Any]:
 
 
 def scan_org(client: GitHubClient, org: str) -> dict[str, Any]:
+    def org_settings():
+        org_data = client.get_one(f"/orgs/{org}")
+        enabled = org_data.get("deploy_keys_enabled_for_repositories")
+        if enabled is False:
+            meaning = "blocked org-wide (good)"
+        elif enabled is True:
+            meaning = "allowed: any repo admin can add one"
+        else:
+            meaning = "unknown: only org owners with the admin:org scope can see this"
+        return [{"setting": "deploy_keys_enabled_for_repositories", "value": enabled, "meaning": meaning}]
+
     def members():
         admins = {m["login"] for m in client.get_all(f"/orgs/{org}/members", {"role": "admin"})}
         return [
@@ -61,7 +72,9 @@ def scan_org(client: GitHubClient, org: str) -> dict[str, Any]:
         ]
 
     return {
+        "schema_version": 1,
         "org": org,
+        "org_settings": _section(org_settings),
         "members": _section(members),
         "outside_collaborators": _section(outside_collaborators),
         "deploy_keys": _section(deploy_keys),

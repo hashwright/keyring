@@ -28,6 +28,8 @@ class ApiError(Exception):
 
     def explain(self) -> str:
         """A plain-language explanation for the person running the scan."""
+        if self.status == 0:
+            return f"Could not reach api.github.com ({self.message}). Check your internet connection and run the scan again."
         if self.status in (401,):
             return "GitHub rejected the token (expired or revoked). Log in again with `gh auth login`."
         message = self.message.rstrip(".")
@@ -61,6 +63,12 @@ class GitHubClient:
         self._token = token
         self._transport = transport or urllib_transport
 
+    def _call(self, url: str) -> "tuple[int, dict, bytes]":
+        try:
+            return self._transport(url, self._headers())
+        except OSError as err:  # DNS failure, refused connection, timeout
+            raise ApiError(0, f"network error: {getattr(err, 'reason', err)}") from None
+
     def _headers(self) -> dict:
         return {
             "Authorization": f"Bearer {self._token}",
@@ -69,13 +77,27 @@ class GitHubClient:
             "User-Agent": USER_AGENT,
         }
 
+    def get_one(self, path: str) -> dict:
+        """GET a single object, e.g. the organization itself."""
+        status, headers, body = self._call(f"{API_ROOT}{path}")
+        headers = {k.lower(): v for k, v in headers.items()}
+        if status >= 400:
+            raise ApiError(
+                status,
+                _error_message(body),
+                needed_scopes=headers.get("x-accepted-oauth-scopes", ""),
+                token_scopes=headers.get("x-oauth-scopes", ""),
+            )
+        data = json.loads(body or b"{}")
+        return data if isinstance(data, dict) else {}
+
     def get_all(self, path: str, params: dict | None = None) -> list[Any]:
         """GET every page of a list endpoint and return all items."""
         query = {"per_page": "100", **(params or {})}
         url = f"{API_ROOT}{path}?{urllib.parse.urlencode(query)}"
         items: list[Any] = []
         while url:
-            status, headers, body = self._transport(url, self._headers())
+            status, headers, body = self._call(url)
             headers = {k.lower(): v for k, v in headers.items()}
             if status >= 400:
                 raise ApiError(

@@ -1,30 +1,52 @@
 # keyring-scan
 
-**Find the keys, tokens, bots and app access that are still live after someone leaves your team.**
+**Find the keys, tokens, bots and app access that are still live after someone leaves your team, and what they're costing you.**
 
-When a person leaves, their laptop gets wiped and their account gets disabled. But the deploy keys they added, the GitHub Apps they installed and the API keys they created keep working. `keyring-scan` lists that leftover access so a small team can clean it up.
+When a person leaves, their laptop gets wiped and their account gets disabled. But the deploy keys they added, the GitHub Apps they installed and the AI API keys they created keep working, and keep billing. `keyring-scan` lists that leftover access so a small team can clean it up.
 
-> Status: early (v0.1). GitHub only for now; OpenAI and Anthropic key inventory are next.
+> Status: early (v0.2). GitHub, OpenAI and Anthropic.
 
-## What it checks (GitHub)
-- Org members (and who is an admin)
-- Outside collaborators
-- Deploy keys on every repo: who added them, whether they can write, and when they were last used
+## What it checks
+**GitHub** (`keyring-scan github --org YOUR_ORG`)
+- Whether deploy keys are blocked org-wide (`deploy_keys_enabled_for_repositories`)
+- Org members (and who is an admin), outside collaborators
+- Deploy keys on every repo: who added them, whether they can write, when they were last used
 - Installed GitHub Apps and how much access they have
 
-It **runs on your machine, reads only, and never stores or prints your token or any secret values.** It has zero runtime dependencies.
+**OpenAI** (`keyring-scan openai`)
+- Every API key in every project: owner (person or service account), created, last used
+- **Spend per key** over the last 7 and 30 days, from OpenAI's costs API
+
+**Anthropic** (`keyring-scan anthropic`)
+- Every API key: who created it, workspace, status
+- **Spend per key** over the last 7 and 30 days, from Anthropic's cost analytics API. Anthropic doesn't report a "last used" date, so the last day a key had spend stands in for it.
+
+Each run starts with a one-line summary, e.g. *"OpenAI: 12 keys, 2 with no human owner, 3 unused for 30+ days, top spend $412.00/day on 'prod-backend' (last 7 days)."*
+
+It **runs on your machine, reads only, and never stores or prints a token, a key or any secret value.** It has zero runtime dependencies.
 
 ## Try it
 ```bash
 pip install -e .            # from a clone of this repo
-gh auth login               # or set GITHUB_TOKEN
+
+# GitHub: reuses your gh login (or set GITHUB_TOKEN)
+gh auth login
 keyring-scan github --org YOUR_ORG
-keyring-scan github --org YOUR_ORG --json > scan-YOUR_ORG.json
+
+# OpenAI / Anthropic: needs an organization ADMIN key
+cp .env.example .env        # then paste your keys into .env (git ignores it)
+keyring-scan openai
+keyring-scan anthropic
 ```
-To list installed apps, your token needs the `admin:org` scope: `gh auth refresh -h github.com -s admin:org`.
+- OpenAI admin keys: https://platform.openai.com/settings/organization/admin-keys (`sk-admin-...`)
+- Anthropic admin keys: https://console.anthropic.com/settings/admin-keys (`sk-ant-admin...`)
+- To list installed GitHub apps, your token needs the `admin:org` scope: `gh auth refresh -h github.com -s admin:org`.
+
+## JSON output
+Add `--json` to any command. Every JSON document has a `schema_version` field (currently `1`). Fields are only ever added, never renamed or removed, within a schema version.
 
 ## Exit codes
-`0` means every section was read. `1` means some sections could not be read (the output says why). `2` means no token was found.
+`0` means everything was read. `1` means some part could not be read (the output says why and how to fix it). `2` means no token or key was found.
 
 ## License
 MIT

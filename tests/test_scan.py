@@ -30,6 +30,7 @@ def make_transport(routes):
 
 ORG = "hashwright-lab"
 HAPPY = {
+    (f"/orgs/{ORG}", None): (200, {}, {"login": ORG, "deploy_keys_enabled_for_repositories": False}),
     (f"/orgs/{ORG}/members", "admin"): (200, {}, [{"login": "alice"}]),
     (f"/orgs/{ORG}/members", None): (200, {}, [{"login": "alice"}, {"login": "bob"}]),
     (f"/orgs/{ORG}/outside_collaborators", None): (200, {}, [{"login": "contractor1"}]),
@@ -61,7 +62,9 @@ def test_full_scan_collects_every_section():
     assert key["last_used"] == "never/unknown"
     app = result["app_installations"]["items"][0]
     assert app["app"] == "slack" and app["permissions"] == 2
-    assert all(result[s]["error"] is None for s in ("members", "outside_collaborators", "deploy_keys", "app_installations"))
+    assert result["org_settings"]["items"][0]["meaning"] == "blocked org-wide (good)"
+    assert result["schema_version"] == 1
+    assert all(result[s]["error"] is None for s in ("org_settings", "members", "outside_collaborators", "deploy_keys", "app_installations"))
 
 
 def test_missing_permission_is_explained_and_other_sections_still_run():
@@ -122,6 +125,7 @@ def test_cli_exit_codes(monkeypatch, capsys):
     assert cli.main(["github", "--org", ORG]) == 0
     out = capsys.readouterr().out
     assert "Deploy keys" in out and "ci-deploy" in out
+    assert "deploy keys blocked org-wide (good)" in out.splitlines()[1]
 
     routes = dict(HAPPY)
     routes[(f"/orgs/{ORG}/installations", None)] = (403, {"X-Accepted-OAuth-Scopes": "admin:org"}, {"message": "Forbidden"})
@@ -134,3 +138,21 @@ def test_cli_exit_codes(monkeypatch, capsys):
 def test_api_error_rate_limit_message():
     err = ApiError(403, "API rate limit exceeded for user")
     assert "rate limit" in err.explain().lower()
+
+
+def test_org_setting_unknown_when_field_hidden():
+    routes = dict(HAPPY)
+    routes[(f"/orgs/{ORG}", None)] = (200, {}, {"login": ORG})  # non-owners don't get the field
+    result = scan_org(GitHubClient(TOKEN, transport=make_transport(routes)), ORG)
+    assert result["org_settings"]["items"][0]["meaning"].startswith("unknown")
+
+
+def test_network_timeout_is_a_section_error_not_a_crash():
+    def timeout(url, headers):
+        if url.endswith("/repos?per_page=100&type=all"):
+            raise TimeoutError("The read operation timed out")
+        return make_transport(HAPPY)(url, headers)
+
+    result = scan_org(GitHubClient(TOKEN, transport=timeout), ORG)
+    assert "Could not reach api.github.com" in result["deploy_keys"]["error"]
+    assert result["members"]["error"] is None
