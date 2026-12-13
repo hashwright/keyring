@@ -4,7 +4,36 @@
 
 When a person leaves, their laptop gets wiped and their account gets disabled. But the deploy keys they added, the GitHub Apps they installed and the AI API keys they created keep working, and keep billing. `keyring-scan` lists that leftover access so a small team can clean it up.
 
-> Status: early (v0.3 in progress). GitHub, OpenAI and Anthropic, plus a leaver report.
+> Status: early (v0.3). GitHub, OpenAI and Anthropic, plus a leaver report and reversible disable.
+
+**See it in 10 seconds, with no account or keys** (fake company, real output):
+```bash
+uvx keyring-scan demo        # or: pipx run keyring-scan demo
+```
+```
+alex@acme.example (alexdev): 5 things still live.
+  GitHub     org member            alexdev              still an admin of acme-demo
+  GitHub     deploy key            ci-deploy            deploy key on billing-api, can write, last used 2026-12-11
+  GitHub     fine grained token    laptop-deploys       4 permissions on all repos, expires never, last used 2026-12-11
+  OpenAI     api key               prod-backend         project Backend, $2,884.17 last 7 days, last used 2026-12-13
+  Anthropic  api key               test                 workspace Default, $0.00 last 7 days, last spend none in 30d
+             switch it off (reversible): keyring-scan disable anthropic:apikey_demo_test
+```
+
+### Why you can trust it
+- **Zero runtime dependencies.** The code you can read is all the code that runs.
+- **Read-only by default.** The only write is `disable`/`enable`, which you run yourself, which is reversible, and which supports `--dry-run`. It never deletes or rotates.
+- **[ACCESS.md](ACCESS.md) lists every API call** it makes, with the permission each needs. A test fails the build if the code calls anything not listed.
+- **No server, no telemetry.** Credentials stay in memory and in headers; key-shaped text is scrubbed from error messages.
+- Releases are built by GitHub Actions and published with PyPI trusted publishing (signed attestations) and a CycloneDX SBOM. Report issues privately: [SECURITY.md](SECURITY.md).
+
+### Who this is NOT for
+Teams where every human and machine uses SSO and short-lived credentials, with no long-lived API keys or tokens. You don't have this problem (nice).
+
+### Honest limits
+- Classic GitHub personal access tokens can't be listed outside GitHub Enterprise Cloud with SAML SSO. GitHub doesn't expose them.
+- OpenAI keys and GitHub deploy keys can only be *deleted* through their APIs, so keyring-scan reports them but won't switch them off.
+- Spend comes from each provider's cost API, by whole UTC days; today may be incomplete.
 
 ## What it checks
 **GitHub** (`keyring-scan github --org YOUR_ORG`)

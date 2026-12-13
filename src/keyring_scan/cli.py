@@ -12,7 +12,7 @@ import os
 import sys
 import time
 
-from . import __version__, anthropic_keys, disable, github_app, leavers, openai_keys
+from . import __version__, anthropic_keys, demo, disable, github_app, leavers, openai_keys
 from .auth import TokenError, get_github_token
 from .client import GitHubClient
 from .env import KeyMissing, get_admin_key, load_dotenv
@@ -32,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"keyring-scan {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("demo", help="See a full leaver report on a built-in fake company. No accounts or keys needed.")
 
     gh = sub.add_parser("github", help="Scan a GitHub organization.")
     gh.add_argument("--org", required=True, help="GitHub organization name, e.g. hashwright-lab")
@@ -111,6 +113,10 @@ def _leaver_sources(org: str | None) -> dict[str, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.command == "demo":
+        print(demo.run() + FOOTER, end="")
+        return 0
 
     if args.command == "github":
         try:
