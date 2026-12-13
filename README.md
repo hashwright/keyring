@@ -6,6 +6,8 @@ When a person leaves, their laptop gets wiped and their account gets disabled. B
 
 > Status: early (v0.3). GitHub, OpenAI and Anthropic, plus a leaver report and reversible disable.
 
+![keyring-scan demo: what removing Alex breaks, and what survives him](https://raw.githubusercontent.com/hashwright/keyring/main/docs/demo.svg)
+
 **See it in 10 seconds, with no account or keys** (fake company, real output):
 ```bash
 uvx keyring-scan demo        # or: pipx run keyring-scan demo
