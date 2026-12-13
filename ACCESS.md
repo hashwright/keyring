@@ -58,6 +58,9 @@ All calls are `GET` (read-only).
 
 That `POST` is the only call that changes anything about your keys. (The GitHub App `POST`s above only create the app during setup and mint a temporary token.)
 
+## Agent and MCP config files (`keyring-scan agents`)
+**No network at all.** It reads only known agent/MCP config files under the folders you name (`.claude/settings*.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml`, `.gemini/settings.json`, `.windsurf/mcp_config.json`) and, with `--home`, the same tools' files in your user profile. It runs `git` locally only to see whether each file is committed or ignored. A key it finds is shown as its type and last 4 characters (e.g. `sk-proj-...a1b2`), never in full.
+
 ## What keyring-scan never does
 - Never reads, prints or stores a secret value (it lists key *metadata*)
 - Never deletes or rotates a key

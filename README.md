@@ -63,6 +63,11 @@ Teams where every human and machine uses SSO and short-lived credentials, with n
 - Switches a key off and prints the exact command to switch it back on. It never deletes and never rotates.
 - Anthropic only for now. OpenAI keys and GitHub deploy keys can only be *deleted* through their APIs, so keyring-scan refuses and tells you where to do it yourself.
 
+**Keys in AI agent and MCP configs** (`keyring-scan agents [PATH] [--home]`), local only, no network
+- Finds API keys saved in Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf and Claude Desktop config files: pasted into an MCP server's `env`, or captured when a command with a key was approved with "don't ask again"
+- Says whether each file is **committed to git** (rotate the key), untracked (one `git add .` away), or ignored
+- Shows only the key type and last 4 characters. Exit code `3` when keys are found, so it can gate CI
+
 Each run starts with a one-line summary, e.g. *"OpenAI: 12 keys, 2 with no human owner, 3 unused for 30+ days, top spend $412.00/day on 'prod-backend' (last 7 days)."*
 
 It **runs on your machine, reads only, and never stores or prints a token, a key or any secret value.** It has zero runtime dependencies.
@@ -88,7 +93,7 @@ keyring-scan anthropic
 Add `--json` to any command. Every JSON document has a `schema_version` field (currently `1`). Fields are only ever added, never renamed or removed, within a schema version.
 
 ## Exit codes
-`0` means everything was read. `1` means some part could not be read (the output says why and how to fix it). `2` means no token or key was found.
+`0` means everything was read (and, for `agents`, nothing was found). `3` means `agents` found keys. `1` means some part could not be read (the output says why and how to fix it). `2` means no token or key was found.
 
 ## License
 MIT

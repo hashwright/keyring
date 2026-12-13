@@ -12,7 +12,7 @@ import os
 import sys
 import time
 
-from . import __version__, anthropic_keys, demo, disable, github_app, leavers, openai_keys
+from . import __version__, agents, anthropic_keys, demo, disable, github_app, leavers, openai_keys
 from .auth import TokenError, get_github_token
 from .client import GitHubClient
 from .env import KeyMissing, get_admin_key, load_dotenv
@@ -34,6 +34,19 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("demo", help="See a full leaver report on a built-in fake company. No accounts or keys needed.")
+
+    ag = sub.add_parser(
+        "agents",
+        help="Find keys saved in AI agent / MCP config files (Claude Code, Cursor, Codex...). Local only.",
+        description=(
+            "Look for API keys and tokens saved in AI coding-agent and MCP config files under PATH "
+            "(default: current folder), and say whether each file is committed to git. Local only: no network. "
+            "Only the key type and last 4 characters are shown. Exit code 3 means keys were found."
+        ),
+    )
+    ag.add_argument("paths", nargs="*", default=["."], metavar="PATH")
+    ag.add_argument("--home", action="store_true", help="Also check your user-level agent configs (~/.claude.json etc.).")
+    ag.add_argument("--json", action="store_true", help="Print JSON instead of text.")
 
     gh = sub.add_parser("github", help="Scan a GitHub organization.")
     gh.add_argument("--org", required=True, help="GitHub organization name, e.g. hashwright-lab")
@@ -113,6 +126,11 @@ def _leaver_sources(org: str | None) -> dict[str, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.command == "agents":
+        result = agents.scan(args.paths, home=args.home)
+        print(to_json(result) if args.json else agents.to_text(result) + FOOTER, end="" if not args.json else "\n")
+        return 3 if result["findings"] else 0
 
     if args.command == "demo":
         print(demo.run() + FOOTER, end="")
